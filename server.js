@@ -23,4 +23,38 @@ io.on("connection",s=>{
  s.on("game:action",({type,item}={})=>{const r=roomFor(s);if(!r||!r.started)return;if(type==="pickup"&&item==="key"){r.items.add("key");r.objective=Math.max(r.objective,1);io.to(r.code).emit("game:state",roomState(r));io.to(r.code).emit("game:event",{type:"objective",text:"Đọc lá thư gần căn nhà đầu làng."});}if(type==="read-letter"){r.objective=Math.max(r.objective,2);io.to(r.code).emit("game:event",{type:"objective",text:"Tìm chiếc radio trong căn nhà có ánh đèn."});io.to(r.code).emit("game:event",{type:"message",text:"Lá thư: “Nếu nghe thấy tiếng gõ ba lần, đừng nhìn qua cửa sổ.”"});}if(type==="radio"){r.objective=Math.max(r.objective,3);io.to(r.code).emit("game:event",{type:"figure"});io.to(r.code).emit("game:event",{type:"objective",text:"Đi đến ngôi miếu cuối con đường."});io.to(r.code).emit("game:event",{type:"message",text:"BĂNG GHI ÂM: “Chú đang đứng ngoài sân...”"});}if(type==="ending"){io.to(r.code).emit("game:event",{type:"ending",text:"Bạn đến ngôi miếu. Điện thoại của chú đang gọi từ chính số của bạn. Từ phía sau vang lên: “Cháu về muộn quá.”"});}});
  s.on("room:leave",()=>leave(s));s.on("disconnect",()=>leave(s));
 });
+
+ // CHAT MULTIPLAYER
+ let lastChatTime = 0;
+
+ s.on("chat:send", (data = {}) => {
+   const r = roomFor(s);
+   if (!r) return;
+
+   const p = r.players.get(s.id);
+   if (!p) return;
+
+   const now = Date.now();
+
+   // Chống spam: tối thiểu 700ms giữa hai tin
+   if (now - lastChatTime < 700) return;
+
+   const text = String(data.text || "")
+     .replace(/[<>]/g, "")
+     .trim()
+     .slice(0, 240);
+
+   if (!text) return;
+
+   lastChatTime = now;
+
+   // Chỉ gửi đến người trong cùng phòng
+   io.to(r.code).emit("chat:message", {
+     id: s.id,
+     name: p.name,
+     text,
+     time: new Date().toISOString()
+   });
+ });
+
 const PORT=process.env.PORT||3000;server.listen(PORT,"0.0.0.0",()=>console.log(`THE LAST NIGHT server listening on ${PORT}`));
